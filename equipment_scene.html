@@ -1,0 +1,2285 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+<meta charset="UTF-8">
+
+<title>THERMOCYCLE - Equipment Explorer</title>
+
+<style>
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    overflow: hidden;
+    background: #080f1c;
+    color: #e2e8f0;
+    font-family: Arial, sans-serif;
+}
+
+#viewer {
+    width: 100vw;
+    height: 100vh;
+}
+
+#header {
+    position: absolute;
+    top: 20px;
+    left: 24px;
+    pointer-events: none;
+}
+
+#header h1 {
+    color: #22d3ee;
+    font-size: 23px;
+    letter-spacing: 2px;
+    margin: 0;
+}
+
+#header p {
+    font-size: 12px;
+    color: #94a3b8;
+}
+
+#panel {
+    position: absolute;
+    right: 16px;
+    top: 16px;
+    width: 220px;
+    padding: 16px;
+    border-radius: 12px;
+    border: 1px solid #334155;
+    background: rgba(15, 23, 42, 0.94);
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+}
+
+#panel h3 {
+    color: #22d3ee;
+    font-size: 15px;
+    margin-top: 0;
+}
+
+#panel p {
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+#legend {
+    position: absolute;
+    bottom: 18px;
+    left: 20px;
+    padding: 12px;
+    background: rgba(15, 23, 42, 0.94);
+    border: 1px solid #334155;
+    border-radius: 10px;
+    font-size: 12px;
+    line-height: 1.9;
+    pointer-events: none;
+}
+
+button {
+    background: #164e63;
+    border: 1px solid #22d3ee;
+    color: white;
+    padding: 9px;
+    border-radius: 6px;
+    cursor: pointer;
+    width: 100%;
+    margin-top: 7px;
+    font-size: 11px;
+}
+
+button:hover {
+    background: #0891b2;
+}
+
+#status {
+    color: #4ade80;
+    font-size: 11px;
+}
+
+</style>
+
+<script type="importmap">
+{
+    "imports": {
+        "three":
+        "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+
+        "three/addons/":
+        "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+}
+</script>
+
+</head>
+
+<body>
+
+<div id="viewer"></div>
+
+<div id="header">
+
+    <h1>EQUIPMENT EXPLORER</h1>
+
+    <p id="equipment-title"></p>
+
+    <span id="status">
+        ● INTERACTIVE ENGINEERING MODEL
+    </span>
+
+</div>
+
+<div id="panel">
+
+    <h3 id="component-name">
+        Equipment Overview
+    </h3>
+
+    <p id="component-info"></p>
+
+    <button id="overview">
+        Equipment Overview
+    </button>
+
+    <button id="shell">
+        Hide Outer Casing
+    </button>
+
+    <button id="animation">
+        Pause Animation
+    </button>
+
+    <button id="labels">
+        Hide Component Labels
+    </button>
+
+    <button id="rotation">
+        Auto Rotation
+    </button>
+
+    <button id="reset">
+        Reset Camera
+    </button>
+
+</div>
+
+<div id="legend"></div>
+
+<script type="module">
+
+import * as THREE from "three";
+
+import { OrbitControls } from
+    "three/addons/controls/OrbitControls.js";
+
+
+// ==========================================
+// 1. PYTHON DATA
+// ==========================================
+
+const data = /*EQUIPMENT_DATA*/null;
+
+const equipment = data || {
+
+    name: "X-1 TURBINE",
+
+    type: "turbine",
+
+    description: "Demonstration model",
+
+    metrics: {}
+
+};
+
+document.getElementById(
+    "equipment-title"
+).textContent = equipment.name;
+
+if (!data) {
+
+    document.getElementById(
+        "status"
+    ).textContent = "● DEMONSTRATION MODE";
+
+}
+
+
+// ==========================================
+// 2. SCENE AND CAMERA
+// ==========================================
+
+const scene = new THREE.Scene();
+
+scene.background = new THREE.Color(
+    0x080f1c
+);
+
+const camera = new THREE.PerspectiveCamera(
+
+    42,
+
+    window.innerWidth / window.innerHeight,
+
+    0.1,
+
+    200
+
+);
+
+camera.position.set(12, 8, 13);
+
+const renderer = new THREE.WebGLRenderer({
+
+    antialias: true
+
+});
+
+renderer.setSize(
+
+    window.innerWidth,
+
+    window.innerHeight
+
+);
+
+renderer.setPixelRatio(
+
+    Math.min(window.devicePixelRatio, 2)
+
+);
+
+renderer.shadowMap.enabled = true;
+
+renderer.shadowMap.type =
+    THREE.PCFSoftShadowMap;
+
+renderer.toneMapping =
+    THREE.ACESFilmicToneMapping;
+
+document.getElementById("viewer")
+    .appendChild(renderer.domElement);
+
+const controls = new OrbitControls(
+
+    camera,
+
+    renderer.domElement
+
+);
+
+controls.enableDamping = true;
+
+controls.target.set(0, 1.5, 0);
+
+controls.autoRotateSpeed = 0.8;
+
+
+// ==========================================
+// 3. LIGHTING
+// ==========================================
+
+scene.add(
+
+    new THREE.HemisphereLight(
+
+        0xdbeafe,
+
+        0x334155,
+
+        2.2
+
+    )
+
+);
+
+const light = new THREE.DirectionalLight(
+
+    0xffffff,
+
+    3.5
+
+);
+
+light.position.set(5, 10, 8);
+
+light.castShadow = true;
+
+light.shadow.mapSize.set(2048, 2048);
+
+light.shadow.camera.left = -10;
+light.shadow.camera.right = 10;
+light.shadow.camera.top = 10;
+light.shadow.camera.bottom = -10;
+
+scene.add(light);
+
+const blueLight = new THREE.PointLight(
+
+    0x38bdf8,
+
+    45,
+
+    30
+
+);
+
+blueLight.position.set(-6, 4, -5);
+
+scene.add(blueLight);
+
+
+// ==========================================
+// 4. MATERIALS
+// ==========================================
+
+function material(color, metalness = 0.7) {
+
+    return new THREE.MeshStandardMaterial({
+
+        color: color,
+
+        metalness: metalness,
+
+        roughness: 0.3
+
+    });
+
+}
+
+const steel = material(0xb8c4d0);
+
+const chrome = material(0xe2e8f0);
+
+const darkSteel = material(0x475569);
+
+const gold = material(0xc99a40);
+
+const copper = material(0xb87333);
+
+const motorBlue = material(0x1769aa);
+
+const warm = material(0xef4444, 0.2);
+
+const cold = material(0x2563eb, 0.2);
+
+const vapor = material(0xf59e0b, 0.2);
+
+const liquid = material(0x38bdf8, 0.2);
+
+const shellMaterial = new THREE.MeshStandardMaterial({
+
+    color: 0x94a3b8,
+
+    metalness: 0.55,
+
+    roughness: 0.25,
+
+    transparent: true,
+
+    opacity: 0.35,
+
+    side: THREE.DoubleSide,
+
+    depthWrite: false
+
+});
+
+const machine = new THREE.Group();
+
+scene.add(machine);
+
+const rotatingParts = [];
+
+const shells = [];
+
+const labels = [];
+
+const particles = [];
+
+const selectable = [];
+
+
+// ==========================================
+// 5. GEOMETRY FUNCTIONS
+// ==========================================
+
+function mesh(
+
+    geometry,
+
+    mat,
+
+    parent,
+
+    x = 0,
+
+    y = 0,
+
+    z = 0
+
+) {
+
+    const object = new THREE.Mesh(
+
+        geometry,
+
+        mat
+
+    );
+
+    object.position.set(x, y, z);
+
+    object.castShadow = true;
+
+    object.receiveShadow = true;
+
+    parent.add(object);
+
+    return object;
+
+}
+
+
+function box(
+
+    w, h, d,
+
+    mat, parent,
+
+    x, y, z
+
+) {
+
+    return mesh(
+
+        new THREE.BoxGeometry(w, h, d),
+
+        mat,
+
+        parent,
+
+        x, y, z
+
+    );
+
+}
+
+
+function cylinder(
+
+    r1, r2, length,
+
+    mat, parent,
+
+    x, y, z
+
+) {
+
+    const object = mesh(
+
+        new THREE.CylinderGeometry(
+
+            r1, r2, length, 64
+
+        ),
+
+        mat,
+
+        parent,
+
+        x, y, z
+
+    );
+
+    object.rotation.z = Math.PI / 2;
+
+    return object;
+
+}
+
+
+function identify(object, name, description) {
+
+    object.userData.component = name;
+
+    object.userData.description = description;
+
+    selectable.push(object);
+
+    return object;
+
+}
+
+
+// ==========================================
+// 6. COMPONENT LABELS
+// ==========================================
+
+function createLabel(text, x, y, z) {
+
+    const canvas = document.createElement(
+
+        "canvas"
+
+    );
+
+    canvas.width = 512;
+
+    canvas.height = 100;
+
+    const ctx = canvas.getContext("2d");
+
+    ctx.fillStyle = "#0f172a";
+
+    ctx.fillRect(0, 0, 512, 100);
+
+    ctx.strokeStyle = "#22d3ee";
+
+    ctx.lineWidth = 4;
+
+    ctx.strokeRect(2, 2, 508, 96);
+
+    ctx.fillStyle = "#ffffff";
+
+    ctx.font = "bold 27px Arial";
+
+    ctx.textAlign = "center";
+
+    ctx.fillText(text, 256, 60);
+
+    const texture = new THREE.CanvasTexture(
+
+        canvas
+
+    );
+
+    texture.colorSpace = THREE.SRGBColorSpace;
+
+    const sprite = new THREE.Sprite(
+
+        new THREE.SpriteMaterial({
+
+            map: texture,
+
+            depthTest: false
+
+        })
+
+    );
+
+    sprite.position.set(x, y, z);
+
+    sprite.scale.set(2.8, 0.55, 1);
+
+    sprite.renderOrder = 20;
+
+    scene.add(sprite);
+
+    labels.push(sprite);
+
+}
+
+
+// ==========================================
+// 7. ANIMATED FLUID PARTICLES
+// ==========================================
+
+function createFlow(points, color, count = 25) {
+
+    const curve = new THREE.CatmullRomCurve3(
+
+        points.map(
+
+            p => new THREE.Vector3(...p)
+
+        )
+
+    );
+
+    for (let i = 0; i < count; i++) {
+
+        const particle = mesh(
+
+            new THREE.SphereGeometry(
+
+                0.065, 12, 12
+
+            ),
+
+            new THREE.MeshBasicMaterial({
+
+                color: color
+
+            }),
+
+            scene
+
+        );
+
+        particles.push({
+
+            mesh: particle,
+
+            curve: curve,
+
+            offset: i / count
+
+        });
+
+    }
+
+}
+
+
+// ==========================================
+// 8. TURBINE INTERNAL MODEL
+// ==========================================
+
+function buildTurbine() {
+
+    // Foundation
+
+    box(
+
+        10, 0.3, 4,
+
+        darkSteel,
+
+        machine,
+
+        0, 0.15, 0
+
+    );
+
+    // Bearings
+
+    for (const x of [-3.8, 3.8]) {
+
+        const bearing = cylinder(
+
+            0.48, 0.48, 0.5,
+
+            darkSteel,
+
+            machine,
+
+            x, 1.8, 0
+
+        );
+
+        identify(
+
+            bearing,
+
+            "Bearing",
+
+            "Supports the rotating shaft and "
+            + "maintains its alignment."
+
+        );
+
+        box(
+
+            0.7, 1.5, 1.1,
+
+            steel,
+
+            machine,
+
+            x, 0.9, 0
+
+        );
+
+    }
+
+    // Rotating assembly
+
+    const rotor = new THREE.Group();
+
+    rotor.position.set(0, 1.8, 0);
+
+    machine.add(rotor);
+
+    rotatingParts.push(rotor);
+
+    const shaft = cylinder(
+
+        0.16, 0.16, 8.5,
+
+        chrome,
+
+        rotor,
+
+        0, 0, 0
+
+    );
+
+    identify(
+
+        shaft,
+
+        "Turbine shaft",
+
+        "Transmits mechanical power from "
+        + "the rotor to the generator."
+
+    );
+
+    // Turbine stages
+
+    for (let stage = 0; stage < 5; stage++) {
+
+        const x = -2.8 + stage * 1.15;
+
+        const radius = 0.65 + stage * 0.12;
+
+        const disk = cylinder(
+
+            radius * 0.48,
+
+            radius * 0.48,
+
+            0.22,
+
+            steel,
+
+            rotor,
+
+            x, 0, 0
+
+        );
+
+        identify(
+
+            disk,
+
+            "Rotor disk",
+
+            "Supports the rotating turbine blades."
+
+        );
+
+        for (let i = 0; i < 18; i++) {
+
+            const angle =
+
+                i * Math.PI * 2 / 18;
+
+            const blade = box(
+
+                0.27,
+
+                radius * 0.70,
+
+                0.13,
+
+                gold,
+
+                rotor,
+
+                x,
+
+                Math.cos(angle) * radius * 0.72,
+
+                Math.sin(angle) * radius * 0.72
+
+            );
+
+            blade.rotation.x = angle;
+
+            blade.rotation.y = 0.25;
+
+            identify(
+
+                blade,
+
+                "Turbine blade",
+
+                "Ammonia expansion produces forces "
+                + "on the blades and drives the rotor."
+
+            );
+
+        }
+
+    }
+
+    // Stationary guide vanes
+
+    for (let stage = 0; stage < 4; stage++) {
+
+        const x = -2.25 + stage * 1.15;
+
+        const radius = 0.8 + stage * 0.12;
+
+        for (let i = 0; i < 14; i++) {
+
+            const angle =
+
+                i * Math.PI * 2 / 14;
+
+            const vane = box(
+
+                0.18, 0.42, 0.12,
+
+                darkSteel,
+
+                machine,
+
+                x,
+
+                1.8 + Math.cos(angle) * radius,
+
+                Math.sin(angle) * radius
+
+            );
+
+            vane.rotation.x = angle;
+
+            identify(
+
+                vane,
+
+                "Stationary guide vane",
+
+                "Directs the vapor toward "
+                + "the rotating blades."
+
+            );
+
+        }
+
+    }
+
+    // Partial transparent casing
+
+    const casing = mesh(
+
+        new THREE.CylinderGeometry(
+
+            1.4,
+
+            1.0,
+
+            6.7,
+
+            64,
+
+            1,
+
+            true,
+
+            Math.PI / 2,
+
+            Math.PI
+
+        ),
+
+        shellMaterial,
+
+        machine,
+
+        0, 1.8, 0
+
+    );
+
+    casing.rotation.z = Math.PI / 2;
+
+    shells.push(casing);
+
+    identify(
+
+        casing,
+
+        "Turbine casing",
+
+        "Contains the working fluid and "
+        + "protects the internal stages."
+
+    );
+
+    // Generator
+
+    const generator = cylinder(
+
+        0.8, 0.8, 1.6,
+
+        motorBlue,
+
+        machine,
+
+        5, 1.8, 0
+
+    );
+
+    identify(
+
+        generator,
+
+        "Generator",
+
+        "Converts mechanical power into "
+        + "electrical power. Electrical efficiency "
+        + "is not calculated in this model."
+
+    );
+
+    for (let i = 0; i < 18; i++) {
+
+        const a = i * Math.PI * 2 / 18;
+
+        const fin = box(
+
+            1.4, 0.14, 0.12,
+
+            motorBlue,
+
+            machine,
+
+            5,
+
+            1.8 + Math.cos(a) * 0.8,
+
+            Math.sin(a) * 0.8
+
+        );
+
+        fin.rotation.x = a;
+
+    }
+
+    // Illustrative ammonia flow
+
+    for (let i = 0; i < 5; i++) {
+
+        const a = i * Math.PI * 2 / 5;
+
+        createFlow([
+
+            [-4.5, 1.8 + Math.cos(a) * 0.5,
+                Math.sin(a) * 0.5],
+
+            [-2, 1.8 + Math.cos(a) * 0.6,
+                Math.sin(a) * 0.6],
+
+            [1, 1.8 + Math.cos(a) * 0.8,
+                Math.sin(a) * 0.8],
+
+            [3.5, 1.8 + Math.cos(a),
+                Math.sin(a)]
+
+        ], 0xf59e0b, 12);
+
+    }
+
+    createLabel(
+
+        "VAPOR INLET",
+
+        -4, 3.8, 0
+
+    );
+
+    createLabel(
+
+        "ROTOR AND BLADES",
+
+        0, 4.2, 0
+
+    );
+
+    createLabel(
+
+        "GENERATOR",
+
+        5, 3.8, 0
+
+    );
+
+    document.getElementById("legend").innerHTML =
+
+        "<span style='color:#c99a40'>●</span> Rotor blades<br>"
+        + "<span style='color:#94a3b8'>●</span> Shaft and stator<br>"
+        + "<span style='color:#f59e0b'>●</span> NH3 flow<br>"
+        + "<span style='color:#1769aa'>●</span> Generator";
+
+}
+
+
+// ==========================================
+// 9. CENTRIFUGAL PUMP INTERNAL MODEL
+// ==========================================
+
+function buildPump() {
+
+    box(
+
+        9, 0.3, 4.5,
+
+        darkSteel,
+
+        machine,
+
+        0, 0.15, 0
+
+    );
+
+    // Electric motor
+
+    const motor = cylinder(
+
+        0.85, 0.85, 3,
+
+        motorBlue,
+
+        machine,
+
+        -2.6, 1.7, 0
+
+    );
+
+    identify(
+
+        motor,
+
+        "Electric motor",
+
+        "Supplies mechanical energy "
+        + "to the pump shaft."
+
+    );
+
+    for (let i = 0; i < 20; i++) {
+
+        const angle = i * Math.PI * 2 / 20;
+
+        const fin = box(
+
+            2.7, 0.15, 0.12,
+
+            motorBlue,
+
+            machine,
+
+            -2.6,
+
+            1.7 + Math.cos(angle) * 0.85,
+
+            Math.sin(angle) * 0.85
+
+        );
+
+        fin.rotation.x = angle;
+
+    }
+
+    // Shaft and impeller assembly
+
+    const rotor = new THREE.Group();
+
+    rotor.position.set(1.1, 1.7, 0);
+
+    machine.add(rotor);
+
+    rotatingParts.push(rotor);
+
+    const shaft = cylinder(
+
+        0.18, 0.18, 3,
+
+        chrome,
+
+        rotor,
+
+        -1.3, 0, 0
+
+    );
+
+    identify(
+
+        shaft,
+
+        "Pump shaft",
+
+        "Transfers mechanical power "
+        + "from the motor to the impeller."
+
+    );
+
+    const disk = cylinder(
+
+        1.12, 1.12, 0.15,
+
+        steel,
+
+        rotor,
+
+        -0.2, 0, 0
+
+    );
+
+    identify(
+
+        disk,
+
+        "Impeller disk",
+
+        "Supports the curved impeller blades."
+
+    );
+
+    // Curved impeller blades
+
+    for (let i = 0; i < 8; i++) {
+
+        const angle = i * Math.PI * 2 / 8;
+
+        const points = [];
+
+        for (let j = 0; j <= 16; j++) {
+
+            const t = j / 16;
+
+            const radius = 0.28 + t * 0.78;
+
+            const a = angle + t * 0.85;
+
+            points.push(
+
+                new THREE.Vector3(
+
+                    0.1,
+
+                    Math.cos(a) * radius,
+
+                    Math.sin(a) * radius
+
+                )
+
+            );
+
+        }
+
+        const curve = new THREE.CatmullRomCurve3(
+
+            points
+
+        );
+
+        const blade = mesh(
+
+            new THREE.TubeGeometry(
+
+                curve, 30, 0.085, 12, false
+
+            ),
+
+            gold,
+
+            rotor
+
+        );
+
+        identify(
+
+            blade,
+
+            "Impeller blade",
+
+            "Transfers energy to liquid ammonia "
+            + "and increases its velocity."
+
+        );
+
+    }
+
+    // Transparent pump casing
+
+    const casing = cylinder(
+
+        1.5, 1.5, 0.95,
+
+        shellMaterial,
+
+        machine,
+
+        1.1, 1.7, 0
+
+    );
+
+    shells.push(casing);
+
+    identify(
+
+        casing,
+
+        "Pump casing",
+
+        "Contains the liquid and guides "
+        + "the flow toward the discharge."
+
+    );
+
+    // Suction nozzle
+
+    const suction = cylinder(
+
+        0.38, 0.38, 1.5,
+
+        shellMaterial,
+
+        machine,
+
+        2.2, 1.7, 0
+
+    );
+
+    shells.push(suction);
+
+    identify(
+
+        suction,
+
+        "Suction nozzle",
+
+        "Liquid ammonia enters near "
+        + "the center of the impeller."
+
+    );
+
+    // Discharge nozzle
+
+    const discharge = mesh(
+
+        new THREE.CylinderGeometry(
+
+            0.32, 0.32, 1.8, 32
+
+        ),
+
+        shellMaterial,
+
+        machine,
+
+        1.1, 3.5, 0
+
+    );
+
+    shells.push(discharge);
+
+    identify(
+
+        discharge,
+
+        "Discharge nozzle",
+
+        "Pressurized liquid ammonia "
+        + "leaves the pump."
+
+    );
+
+    // Illustrative liquid flow
+
+    for (let i = 0; i < 6; i++) {
+
+        const offset = (i - 2.5) * 0.04;
+
+        createFlow([
+
+            [3.5, 1.7 + offset, 0],
+
+            [2.3, 1.7 + offset, 0],
+
+            [1.2, 1.7, 0],
+
+            [1.2, 2.3, 0.5],
+
+            [1.1, 3.0, 0.2],
+
+            [1.1, 4.4, 0]
+
+        ], 0x38bdf8, 10);
+
+    }
+
+    createLabel(
+
+        "ELECTRIC MOTOR",
+
+        -2.6, 3.5, 0
+
+    );
+
+    createLabel(
+
+        "IMPELLER",
+
+        1.1, 2.3, 1.8
+
+    );
+
+    createLabel(
+
+        "SUCTION",
+
+        3.4, 2.6, 0
+
+    );
+
+    createLabel(
+
+        "DISCHARGE",
+
+        1.1, 4.9, 0
+
+    );
+
+    document.getElementById("legend").innerHTML =
+
+        "<span style='color:#1769aa'>●</span> Electric motor<br>"
+        + "<span style='color:#c99a40'>●</span> Impeller blades<br>"
+        + "<span style='color:#38bdf8'>●</span> Liquid NH3<br>"
+        + "<span style='color:#94a3b8'>●</span> Pump casing";
+
+}
+
+
+// ==========================================
+// 10. SHELL AND TUBE HEAT EXCHANGER
+// ==========================================
+
+function buildHeatExchanger(isEvaporator) {
+
+    const waterColor = isEvaporator
+
+        ? 0xef4444
+
+        : 0x2563eb;
+
+    const tubeMaterial = isEvaporator
+
+        ? copper
+
+        : chrome;
+
+    const centerY = 1.8;
+
+    const length = 7.5;
+
+    // Foundation
+
+    box(
+
+        10, 0.3, 4,
+
+        darkSteel,
+
+        machine,
+
+        0, 0.15, 0
+
+    );
+
+    // Supports
+
+    for (const x of [-2.6, 2.6]) {
+
+        box(
+
+            0.6, 0.85, 2.2,
+
+            darkSteel,
+
+            machine,
+
+            x, 0.65, 0
+
+        );
+
+    }
+
+    // Outer shell
+
+    const shell = mesh(
+
+        new THREE.CylinderGeometry(
+
+            1.45,
+
+            1.45,
+
+            length,
+
+            64,
+
+            1,
+
+            true,
+
+            Math.PI / 2,
+
+            Math.PI
+
+        ),
+
+        shellMaterial,
+
+        machine,
+
+        0, centerY, 0
+
+    );
+
+    shell.rotation.z = Math.PI / 2;
+
+    shells.push(shell);
+
+    identify(
+
+        shell,
+
+        "Exchanger shell",
+
+        "Contains ammonia on the shell side "
+        + "in this illustrative configuration."
+
+    );
+
+    // Tube sheets
+
+    for (const x of [-3.65, 3.65]) {
+
+        const sheet = cylinder(
+
+            1.35, 1.35, 0.14,
+
+            darkSteel,
+
+            machine,
+
+            x, centerY, 0
+
+        );
+
+        identify(
+
+            sheet,
+
+            "Tube sheet",
+
+            "Supports the tube bundle and "
+            + "separates the two fluid circuits."
+
+        );
+
+    }
+
+    // Tube bundle
+
+    const tubePositions = [];
+
+    for (let y = -0.9; y <= 0.91; y += 0.3) {
+
+        for (let z = -0.9; z <= 0.91; z += 0.3) {
+
+            if (Math.hypot(y, z) > 1.05) {
+
+                continue;
+
+            }
+
+            const tube = cylinder(
+
+                0.075, 0.075, 7.3,
+
+                tubeMaterial,
+
+                machine,
+
+                0,
+
+                centerY + y,
+
+                z
+
+            );
+
+            identify(
+
+                tube,
+
+                "Heat transfer tube",
+
+                "Water circulates inside the tubes. "
+                + "Heat is transferred through "
+                + "the tube wall to or from ammonia."
+
+            );
+
+            tubePositions.push([y, z]);
+
+        }
+
+    }
+
+    // Baffles
+
+    for (let i = 0; i < 5; i++) {
+
+        const shape = new THREE.Shape();
+
+        shape.absarc(
+
+            0, 0, 1.27,
+
+            0, Math.PI,
+
+            false
+
+        );
+
+        shape.lineTo(1.27, 0);
+
+        const baffle = mesh(
+
+            new THREE.ShapeGeometry(shape),
+
+            new THREE.MeshStandardMaterial({
+
+                color: 0x64748b,
+
+                metalness: 0.65,
+
+                roughness: 0.35,
+
+                side: THREE.DoubleSide
+
+            }),
+
+            machine,
+
+            -2.5 + i * 1.25,
+
+            centerY,
+
+            0
+
+        );
+
+        baffle.rotation.y = Math.PI / 2;
+
+        baffle.rotation.x = i % 2
+
+            ? Math.PI
+
+            : 0;
+
+        identify(
+
+            baffle,
+
+            "Baffle",
+
+            "Directs shell-side flow across "
+            + "the tube bundle and supports the tubes."
+
+        );
+
+    }
+
+    // Water chambers
+
+    for (const x of [-4.05, 4.05]) {
+
+        const chamber = cylinder(
+
+            1.3, 1.3, 0.7,
+
+            shellMaterial,
+
+            machine,
+
+            x, centerY, 0
+
+        );
+
+        shells.push(chamber);
+
+        identify(
+
+            chamber,
+
+            "Water chamber",
+
+            "Distributes water through "
+            + "the heat transfer tubes."
+
+        );
+
+    }
+
+    // Water inlet and outlet
+
+    for (const x of [-4.8, 4.8]) {
+
+        const nozzle = cylinder(
+
+            0.28, 0.28, 1.1,
+
+            isEvaporator ? warm : cold,
+
+            machine,
+
+            x, centerY, 0
+
+        );
+
+        identify(
+
+            nozzle,
+
+            "Water connection",
+
+            isEvaporator
+
+                ? "Surface warm water circuit."
+
+                : "Deep cold water circuit."
+
+        );
+
+    }
+
+    // NH3 inlet and outlet
+
+    for (const x of [-2.8, 2.8]) {
+
+        const nozzle = mesh(
+
+            new THREE.CylinderGeometry(
+
+                0.28, 0.28, 1.2, 32
+
+            ),
+
+            isEvaporator ? vapor : liquid,
+
+            machine,
+
+            x, 3.5, 0
+
+        );
+
+        identify(
+
+            nozzle,
+
+            "Ammonia connection",
+
+            "Connection to the closed "
+            + "Rankine cycle."
+
+        );
+
+    }
+
+    // Tube-side water flow
+
+    for (
+
+        let i = 0;
+
+        i < tubePositions.length;
+
+        i += 4
+
+    ) {
+
+        const [y, z] = tubePositions[i];
+
+        createFlow([
+
+            [-5.3, centerY, 0],
+
+            [-3.6, centerY + y, z],
+
+            [0, centerY + y, z],
+
+            [3.6, centerY + y, z],
+
+            [5.3, centerY, 0]
+
+        ], waterColor, 9);
+
+    }
+
+    // Countercurrent shell-side NH3 flow
+
+    for (let i = 0; i < 5; i++) {
+
+        const z = -0.7 + i * 0.35;
+
+        createFlow([
+
+            [2.8, 4.1, 0],
+
+            [2.8, 2.9, z],
+
+            [1.5, 0.8, z],
+
+            [0, 2.9, z],
+
+            [-1.5, 0.8, z],
+
+            [-2.8, 2.9, z],
+
+            [-2.8, 4.1, 0]
+
+        ],
+
+        isEvaporator ? 0xf59e0b : 0x38bdf8,
+
+        18);
+
+    }
+
+    createLabel(
+
+        "WATER INLET",
+
+        -4.8, 3.6, 0
+
+    );
+
+    createLabel(
+
+        "WATER OUTLET",
+
+        4.8, 3.6, 0
+
+    );
+
+    createLabel(
+
+        "NH3 INLET",
+
+        2.8, 4.7, 0
+
+    );
+
+    createLabel(
+
+        "NH3 OUTLET",
+
+        -2.8, 4.7, 0
+
+    );
+
+    createLabel(
+
+        "TUBE BUNDLE",
+
+        0, 2.3, 1.8
+
+    );
+
+    createLabel(
+
+        "BAFFLES",
+
+        0, 3.7, 0
+
+    );
+
+    document.getElementById("legend").innerHTML =
+
+        "<span style='color:"
+        + (isEvaporator ? "#ef4444" : "#2563eb")
+        + "'>●</span> Water circuit<br>"
+
+        + "<span style='color:"
+        + (isEvaporator ? "#f59e0b" : "#38bdf8")
+        + "'>●</span> NH3 circuit<br>"
+
+        + "<span style='color:#94a3b8'>●</span> Shell and baffles<br>"
+
+        + "<span style='color:"
+        + (isEvaporator ? "#b87333" : "#e2e8f0")
+        + "'>●</span> Tube bundle";
+
+}
+
+
+// ==========================================
+// 11. SELECT EQUIPMENT MODEL
+// ==========================================
+
+switch (equipment.type) {
+
+    case "turbine":
+
+        buildTurbine();
+
+        break;
+
+    case "pump":
+
+        buildPump();
+
+        break;
+
+    case "evaporator":
+
+        buildHeatExchanger(true);
+
+        break;
+
+    case "condenser":
+
+        buildHeatExchanger(false);
+
+        break;
+
+    default:
+
+        buildTurbine();
+
+}
+
+
+// ==========================================
+// 12. INDUSTRIAL PLATFORM
+// ==========================================
+
+box(
+
+    15, 0.25, 10,
+
+    material(0x263445, 0.2),
+
+    scene,
+
+    0, -0.15, 0
+
+);
+
+const grid = new THREE.GridHelper(
+
+    40, 40,
+
+    0x334155,
+
+    0x1e293b
+
+);
+
+grid.position.y = -0.3;
+
+scene.add(grid);
+
+
+// ==========================================
+// 13. EQUIPMENT INFORMATION
+// ==========================================
+
+function showOverview() {
+
+    document.getElementById(
+
+        "component-name"
+
+    ).textContent = equipment.name;
+
+    const info = document.getElementById(
+
+        "component-info"
+
+    );
+
+    info.replaceChildren();
+
+    info.append(
+
+        document.createTextNode(
+
+            equipment.description
+
+        )
+
+    );
+
+    info.append(document.createElement("br"));
+
+    info.append(document.createElement("br"));
+
+    Object.entries(equipment.metrics)
+
+        .forEach(([name, value]) => {
+
+            const title = document.createElement(
+
+                "b"
+
+            );
+
+            title.textContent = name + ": ";
+
+            info.append(title);
+
+            info.append(
+
+                document.createTextNode(value)
+
+            );
+
+            info.append(
+
+                document.createElement("br")
+
+            );
+
+        });
+
+}
+
+showOverview();
+
+
+// ==========================================
+// 14. COMPONENT SELECTION
+// ==========================================
+
+const raycaster = new THREE.Raycaster();
+
+const pointer = new THREE.Vector2();
+
+let pointerStart = null;
+
+renderer.domElement.addEventListener(
+
+    "pointerdown",
+
+    event => {
+
+        pointerStart = {
+
+            x: event.clientX,
+
+            y: event.clientY
+
+        };
+
+    }
+
+);
+
+renderer.domElement.addEventListener(
+
+    "click",
+
+    event => {
+
+        if (
+
+            pointerStart &&
+
+            Math.hypot(
+
+                event.clientX - pointerStart.x,
+
+                event.clientY - pointerStart.y
+
+            ) > 5
+
+        ) {
+
+            return;
+
+        }
+
+        const rect = renderer.domElement
+
+            .getBoundingClientRect();
+
+        pointer.x =
+
+            ((event.clientX - rect.left)
+
+            / rect.width) * 2 - 1;
+
+        pointer.y =
+
+            -((event.clientY - rect.top)
+
+            / rect.height) * 2 + 1;
+
+        raycaster.setFromCamera(
+
+            pointer, camera
+
+        );
+
+        const hits = raycaster.intersectObjects(
+
+            selectable.filter(
+
+                object => object.visible
+
+            ),
+
+            false
+
+        );
+
+        if (hits.length > 0) {
+
+            const object = hits[0].object;
+
+            document.getElementById(
+
+                "component-name"
+
+            ).textContent =
+
+                object.userData.component;
+
+            document.getElementById(
+
+                "component-info"
+
+            ).textContent =
+
+                object.userData.description;
+
+        }
+
+    }
+
+);
+
+
+// ==========================================
+// 15. USER CONTROLS
+// ==========================================
+
+document.getElementById(
+
+    "overview"
+
+).onclick = showOverview;
+
+
+let shellsVisible = true;
+
+document.getElementById(
+
+    "shell"
+
+).onclick = () => {
+
+    shellsVisible = !shellsVisible;
+
+    shells.forEach(object => {
+
+        object.visible = shellsVisible;
+
+    });
+
+    document.getElementById(
+
+        "shell"
+
+    ).textContent = shellsVisible
+
+        ? "Hide Outer Casing"
+
+        : "Show Outer Casing";
+
+};
+
+
+let labelsVisible = true;
+
+document.getElementById(
+
+    "labels"
+
+).onclick = () => {
+
+    labelsVisible = !labelsVisible;
+
+    labels.forEach(object => {
+
+        object.visible = labelsVisible;
+
+    });
+
+    document.getElementById(
+
+        "labels"
+
+    ).textContent = labelsVisible
+
+        ? "Hide Component Labels"
+
+        : "Show Component Labels";
+
+};
+
+
+let running = true;
+
+document.getElementById(
+
+    "animation"
+
+).onclick = () => {
+
+    running = !running;
+
+    document.getElementById(
+
+        "animation"
+
+    ).textContent = running
+
+        ? "Pause Animation"
+
+        : "Resume Animation";
+
+};
+
+
+document.getElementById(
+
+    "rotation"
+
+).onclick = () => {
+
+    controls.autoRotate = !controls.autoRotate;
+
+    document.getElementById(
+
+        "rotation"
+
+    ).textContent = controls.autoRotate
+
+        ? "Stop Rotation"
+
+        : "Auto Rotation";
+
+};
+
+
+document.getElementById(
+
+    "reset"
+
+).onclick = () => {
+
+    camera.position.set(12, 8, 13);
+
+    controls.target.set(0, 1.5, 0);
+
+    controls.update();
+
+};
+
+
+// ==========================================
+// 16. ANIMATION LOOP
+// ==========================================
+
+const clock = new THREE.Clock();
+
+let time = 0;
+
+function animate() {
+
+    requestAnimationFrame(animate);
+
+    const dt = Math.min(
+
+        clock.getDelta(),
+
+        0.05
+
+    );
+
+    if (running) {
+
+        time += dt * 0.18;
+
+        rotatingParts.forEach(part => {
+
+            part.rotation.x += dt * 2.5;
+
+        });
+
+    }
+
+    particles.forEach(particle => {
+
+        const t =
+
+            (time + particle.offset) % 1;
+
+        particle.mesh.position.copy(
+
+            particle.curve.getPointAt(t)
+
+        );
+
+    });
+
+    controls.update();
+
+    renderer.render(scene, camera);
+
+}
+
+animate();
+
+
+// ==========================================
+// 17. RESPONSIVE VIEWER
+// ==========================================
+
+window.addEventListener(
+
+    "resize",
+
+    () => {
+
+        camera.aspect =
+
+            window.innerWidth
+
+            / window.innerHeight;
+
+        camera.updateProjectionMatrix();
+
+        renderer.setSize(
+
+            window.innerWidth,
+
+            window.innerHeight
+
+        );
+
+    }
+
+);
+
+</script>
+
+</body>
+
+</html>

@@ -1,0 +1,1877 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+<meta charset="UTF-8">
+
+<title>THERMOCYCLE - Digital Twin</title>
+
+<style>
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    overflow: hidden;
+    background: #080f1c;
+    font-family: Arial, sans-serif;
+    color: #f1f5f9;
+}
+
+#viewer {
+    width: 100vw;
+    height: 100vh;
+}
+
+#header {
+    position: absolute;
+    top: 20px;
+    left: 24px;
+    pointer-events: none;
+}
+
+#header h1 {
+    color: #22d3ee;
+    font-size: 24px;
+    letter-spacing: 3px;
+    margin: 0;
+}
+
+#header p {
+    color: #cbd5e1;
+    font-size: 11px;
+}
+
+#panel {
+    position: absolute;
+    right: 16px;
+    top: 16px;
+    width: 220px;
+    padding: 15px;
+    background: rgba(15, 23, 42, 0.94);
+    border: 1px solid #334155;
+    border-radius: 12px;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    backdrop-filter: blur(12px);
+}
+
+#panel h3 {
+    color: #22d3ee;
+    font-size: 15px;
+    margin-top: 0;
+}
+
+#panel p {
+    color: #e2e8f0;
+    font-size: 12px;
+    line-height: 1.8;
+}
+
+#legend {
+    position: absolute;
+    bottom: 20px;
+    left: 24px;
+    padding: 12px;
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid #334155;
+    border-radius: 10px;
+    font-size: 11px;
+    line-height: 2;
+}
+
+button {
+    background: #164e63;
+    border: 1px solid #22d3ee;
+    color: white;
+    padding: 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    width: 100%;
+    margin-top: 6px;
+    font-size: 11px;
+    transition: background 0.2s;
+}
+
+button:hover {
+    background: #0891b2;
+}
+
+#status {
+    color: #4ade80;
+    font-size: 10px;
+    letter-spacing: 1px;
+}
+
+</style>
+
+<script type="importmap">
+{
+    "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+}
+</script>
+
+</head>
+
+<body>
+
+<div id="viewer"></div>
+
+<div id="header">
+
+    <h1>THERMOCYCLE</h1>
+
+    <p>INDUSTRIAL 3D PROCESS SIMULATOR</p>
+
+    <p>NH3 | Rankine Cycle | Peng-Robinson</p>
+
+    <span id="status">SIMULATION MODE</span>
+
+</div>
+
+<div id="panel">
+
+    <h3 id="equipment-name">Process Overview</h3>
+
+    <p id="equipment-data"></p>
+
+    <button id="overview">Process Overview</button>
+
+    <button id="reset">Reset Camera</button>
+
+    <button id="rotation">Auto Rotation</button>
+
+    <button id="animation">Pause Flow</button>
+
+    <button id="instrumentation">Hide Instruments</button>
+
+    <button id="labels">Hide Equipment Labels</button>
+
+</div>
+
+<div id="legend">
+
+    <span style="color:#f59e0b">●</span>
+    NH3 Vapor<br>
+
+    <span style="color:#a78bfa">●</span>
+    Two-phase NH3<br>
+
+    <span style="color:#38bdf8">●</span>
+    Liquid NH3<br>
+
+    <span style="color:#ef4444">●</span>
+    Warm water<br>
+
+    <span style="color:#2563eb">●</span>
+    Cold water<br>
+
+    <span style="color:#4ade80">●</span>
+    Virtual instrumentation
+
+</div>
+
+<script type="module">
+
+import * as THREE from "three";
+
+import { OrbitControls } from
+    "three/addons/controls/OrbitControls.js";
+
+
+// ==========================================
+// 1. PYTHON SIMULATION DATA
+// ==========================================
+
+const payload = /*PYTHON_DATA_START*/null/*PYTHON_DATA_END*/;
+
+const streams = payload?.streams || {};
+
+const performance = payload?.performance || {};
+
+const etaTurbine = payload?.eta_turbine;
+
+const etaPump = payload?.eta_pump;
+
+
+function fmt(value, decimals = 3) {
+
+    if (
+        value === undefined ||
+        value === null ||
+        !Number.isFinite(Number(value))
+    ) {
+        return "--";
+    }
+
+    return Number(value).toFixed(decimals);
+}
+
+
+function streamValue(id, property, decimals = 3) {
+
+    return fmt(
+        streams[id]?.[property],
+        decimals
+    );
+}
+
+
+function perfValue(property, decimals = 3) {
+
+    return fmt(
+        performance[property],
+        decimals
+    );
+}
+
+
+document.getElementById("status").textContent =
+    payload
+    ? "● PYTHON SIMULATION CONNECTED"
+    : "● NO SIMULATION DATA";
+
+document.getElementById("status").style.color =
+    payload ? "#4ade80" : "#f59e0b";
+
+
+// ==========================================
+// 2. SCENE AND CAMERA
+// ==========================================
+
+const scene = new THREE.Scene();
+
+scene.background = new THREE.Color(0x080f1c);
+
+const camera = new THREE.PerspectiveCamera(
+    45,
+    window.innerWidth / window.innerHeight,
+    0.1,
+    200
+);
+
+camera.position.set(18, 15, 20);
+
+const renderer = new THREE.WebGLRenderer({
+    antialias: true
+});
+
+renderer.setSize(
+    window.innerWidth,
+    window.innerHeight
+);
+
+renderer.setPixelRatio(
+    Math.min(window.devicePixelRatio, 2)
+);
+
+renderer.shadowMap.enabled = true;
+
+renderer.shadowMap.type =
+    THREE.PCFSoftShadowMap;
+
+renderer.toneMapping =
+    THREE.ACESFilmicToneMapping;
+
+document.getElementById("viewer")
+    .appendChild(renderer.domElement);
+
+const controls = new OrbitControls(
+    camera,
+    renderer.domElement
+);
+
+controls.enableDamping = true;
+
+controls.target.set(0, 1, 0);
+
+controls.autoRotateSpeed = 0.7;
+
+controls.maxPolarAngle = Math.PI / 2.05;
+
+
+// ==========================================
+// 3. LIGHTING
+// ==========================================
+
+scene.add(
+    new THREE.HemisphereLight(
+        0xc8e8ff,
+        0x334155,
+        2.0
+    )
+);
+
+const mainLight = new THREE.DirectionalLight(
+    0xffffff,
+    3
+);
+
+mainLight.position.set(8, 15, 10);
+
+mainLight.castShadow = true;
+
+mainLight.shadow.mapSize.set(2048, 2048);
+
+mainLight.shadow.camera.left = -15;
+mainLight.shadow.camera.right = 15;
+mainLight.shadow.camera.top = 15;
+mainLight.shadow.camera.bottom = -15;
+
+scene.add(mainLight);
+
+const blueLight = new THREE.PointLight(
+    0x38bdf8,
+    60,
+    40
+);
+
+blueLight.position.set(-10, 6, -8);
+
+scene.add(blueLight);
+
+
+// ==========================================
+// 4. INDUSTRIAL MATERIALS
+// ==========================================
+
+function material(color, metal = 0.7) {
+
+    return new THREE.MeshStandardMaterial({
+
+        color: color,
+
+        metalness: metal,
+
+        roughness: 0.3
+
+    });
+}
+
+const steel = material(0xb5c2ce);
+
+const darkSteel = material(0x475569);
+
+const chrome = material(0xe2e8f0);
+
+const motorBlue = material(0x1769aa);
+
+const gold = material(0xc79b45);
+
+const equipments = [];
+
+const rotatingParts = [];
+
+const flowParticles = [];
+
+const equipmentLabels = [];
+
+const instruments = new THREE.Group();
+
+scene.add(instruments);
+
+
+// ==========================================
+// 5. GEOMETRIC FUNCTIONS
+// ==========================================
+
+function mesh(
+    geometry,
+    mat,
+    parent,
+    x,
+    y,
+    z
+) {
+
+    const obj = new THREE.Mesh(
+        geometry,
+        mat
+    );
+
+    obj.position.set(x, y, z);
+
+    obj.castShadow = true;
+
+    obj.receiveShadow = true;
+
+    parent.add(obj);
+
+    return obj;
+}
+
+
+function box(
+    w, h, d,
+    mat, parent,
+    x, y, z
+) {
+
+    return mesh(
+
+        new THREE.BoxGeometry(w, h, d),
+
+        mat,
+
+        parent,
+
+        x, y, z
+
+    );
+}
+
+
+function cylinder(
+    r1, r2, length,
+    mat, parent,
+    x, y, z
+) {
+
+    const obj = mesh(
+
+        new THREE.CylinderGeometry(
+            r1, r2, length, 48
+        ),
+
+        mat,
+
+        parent,
+
+        x, y, z
+
+    );
+
+    obj.rotation.z = Math.PI / 2;
+
+    return obj;
+}
+
+
+function flange(
+    parent,
+    x, y, z,
+    radius
+) {
+
+    cylinder(
+        radius,
+        radius,
+        0.15,
+        chrome,
+        parent,
+        x, y, z
+    );
+
+    for (let i = 0; i < 12; i++) {
+
+        const a = i * Math.PI * 2 / 12;
+
+        cylinder(
+
+            0.045,
+            0.045,
+            0.22,
+
+            darkSteel,
+            parent,
+
+            x,
+
+            y + Math.cos(a) * radius * 0.83,
+
+            z + Math.sin(a) * radius * 0.83
+
+        );
+    }
+}
+
+
+// ==========================================
+// 6. EQUIPMENT LABELS
+// ==========================================
+
+function label(text, parent, y) {
+
+    const canvas = document.createElement(
+        "canvas"
+    );
+
+    canvas.width = 512;
+
+    canvas.height = 128;
+
+    const ctx = canvas.getContext("2d");
+
+    ctx.fillStyle = "#0f172a";
+
+    ctx.fillRect(0, 0, 512, 128);
+
+    ctx.strokeStyle = "#22d3ee";
+
+    ctx.lineWidth = 5;
+
+    ctx.strokeRect(3, 3, 506, 122);
+
+    ctx.fillStyle = "#ffffff";
+
+    ctx.font = "bold 32px Arial";
+
+    ctx.textAlign = "center";
+
+    ctx.fillText(text, 256, 76);
+
+    const texture = new THREE.CanvasTexture(
+        canvas
+    );
+
+    texture.colorSpace = THREE.SRGBColorSpace;
+
+    const sprite = new THREE.Sprite(
+
+        new THREE.SpriteMaterial({
+
+            map: texture,
+
+            depthTest: false
+
+        })
+
+    );
+
+    sprite.scale.set(4, 1, 1);
+
+    sprite.position.set(0, y, 0);
+
+    sprite.renderOrder = 10;
+
+    parent.add(sprite);
+
+    equipmentLabels.push(sprite);
+
+}
+
+
+// ==========================================
+// 7. HEAT EXCHANGERS
+// ==========================================
+
+function heatExchanger(name, x, z, color) {
+
+    const group = new THREE.Group();
+
+    group.position.set(x, 0, z);
+
+    group.userData.name = name;
+
+    // Main cylindrical shell
+
+    cylinder(
+        0.78, 0.78, 3.8,
+        steel, group,
+        0, 1.45, 0
+    );
+
+    // Rounded end caps
+
+    for (const side of [-1, 1]) {
+
+        const cap = mesh(
+
+            new THREE.SphereGeometry(
+                0.78, 32, 24
+            ),
+
+            steel,
+
+            group,
+
+            side * 1.9, 1.45, 0
+
+        );
+
+        cap.scale.x = 0.4;
+
+        flange(
+            group,
+            side * 1.8,
+            1.45,
+            0,
+            0.87
+        );
+
+        // Saddle supports
+
+        box(
+            0.35, 0.8, 1.15,
+            darkSteel, group,
+            side * 1.1, 0.45, 0
+        );
+
+        box(
+            0.75, 0.12, 1.5,
+            darkSteel, group,
+            side * 1.1, 0.12, 0
+        );
+
+    }
+
+    // Identification band
+
+    cylinder(
+        0.79, 0.79, 0.3,
+        material(color),
+        group,
+        0, 1.45, 0
+    );
+
+    // Water inlet and outlet
+
+    for (const side of [-1, 1]) {
+
+        mesh(
+
+            new THREE.CylinderGeometry(
+                0.18, 0.18, 0.55, 32
+            ),
+
+            chrome,
+
+            group,
+
+            side * 1.15, 2.35, 0
+
+        );
+
+    }
+
+    label(name, group, 3.2);
+
+    scene.add(group);
+
+    equipments.push(group);
+
+    return group;
+
+}
+
+
+const evaporator = heatExchanger(
+    "HX-2 EVAPORATOR",
+    0, -4,
+    0xf59e0b
+);
+
+const condenser = heatExchanger(
+    "HX-3 CONDENSER",
+    0, 4,
+    0x38bdf8
+);
+
+
+// ==========================================
+// 8. TURBINE AND GENERATOR
+// ==========================================
+
+const turbine = new THREE.Group();
+
+turbine.position.set(6, 0, 0);
+
+turbine.userData.name = "X-1 TURBINE";
+
+// Foundation
+
+box(
+    4.5, 0.25, 2.4,
+    darkSteel, turbine,
+    0, 0.2, 0
+);
+
+// Turbine casing
+
+cylinder(
+    0.95, 0.58, 2.0,
+    steel, turbine,
+    -0.8, 1.35, 0
+);
+
+flange(
+    turbine,
+    -1.8, 1.35, 0,
+    0.65
+);
+
+flange(
+    turbine,
+    0.2, 1.35, 0,
+    1.02
+);
+
+// Shaft
+
+cylinder(
+    0.15, 0.15, 1.2,
+    chrome, turbine,
+    0.55, 1.35, 0
+);
+
+// Generator
+
+cylinder(
+    0.65, 0.65, 1.6,
+    motorBlue, turbine,
+    1.5, 1.35, 0
+);
+
+// Cooling fins
+
+for (let i = 0; i < 16; i++) {
+
+    const a = i * Math.PI * 2 / 16;
+
+    const fin = box(
+
+        1.4, 0.12, 0.13,
+
+        motorBlue, turbine,
+
+        1.5,
+
+        1.35 + Math.cos(a) * 0.66,
+
+        Math.sin(a) * 0.66
+
+    );
+
+    fin.rotation.x = a;
+
+}
+
+// Rotating coupling
+
+const coupling = new THREE.Group();
+
+coupling.position.set(
+    0.55, 1.35, 0
+);
+
+cylinder(
+    0.25, 0.25, 0.35,
+    gold, coupling,
+    0, 0, 0
+);
+
+box(
+    0.35, 0.55, 0.1,
+    gold, coupling,
+    0, 0, 0
+);
+
+turbine.add(coupling);
+
+rotatingParts.push(coupling);
+
+label("X-1 TURBINE", turbine, 3.1);
+
+scene.add(turbine);
+
+equipments.push(turbine);
+
+
+// ==========================================
+// 9. CENTRIFUGAL PUMP
+// ==========================================
+
+const pump = new THREE.Group();
+
+pump.position.set(-6, 0, 0);
+
+pump.userData.name = "PUMP-1";
+
+// Foundation
+
+box(
+    3.5, 0.25, 1.8,
+    darkSteel, pump,
+    0, 0.2, 0
+);
+
+// Electric motor
+
+cylinder(
+    0.5, 0.5, 1.5,
+    motorBlue, pump,
+    -0.8, 1.0, 0
+);
+
+// Cooling fins
+
+for (let i = 0; i < 16; i++) {
+
+    const a = i * Math.PI * 2 / 16;
+
+    const fin = box(
+
+        1.3, 0.1, 0.1,
+
+        motorBlue, pump,
+
+        -0.8,
+
+        1 + Math.cos(a) * 0.52,
+
+        Math.sin(a) * 0.52
+
+    );
+
+    fin.rotation.x = a;
+
+}
+
+// Pump casing
+
+cylinder(
+    0.72, 0.72, 0.6,
+    motorBlue, pump,
+    0.8, 1, 0
+);
+
+flange(
+    pump,
+    1.15, 1, 0,
+    0.65
+);
+
+// Suction nozzle
+
+cylinder(
+    0.22, 0.22, 0.6,
+    chrome, pump,
+    1.5, 1, 0
+);
+
+// Discharge nozzle
+
+mesh(
+
+    new THREE.CylinderGeometry(
+        0.2, 0.2, 0.8, 32
+    ),
+
+    motorBlue,
+
+    pump,
+
+    0.8, 1.9, 0
+
+);
+
+label("PUMP-1", pump, 2.9);
+
+scene.add(pump);
+
+equipments.push(pump);
+
+
+// ==========================================
+// 10. PIPES AND ANIMATED FLOW
+// ==========================================
+
+function pipe(
+    points,
+    color,
+    radius = 0.13
+) {
+
+    const curve = new THREE.CatmullRomCurve3(
+
+        points.map(
+            p => new THREE.Vector3(...p)
+        ),
+
+        false,
+
+        "centripetal"
+
+    );
+
+    mesh(
+
+        new THREE.TubeGeometry(
+            curve,
+            100,
+            radius,
+            16,
+            false
+        ),
+
+        material(color, 0.45),
+
+        scene,
+
+        0, 0, 0
+
+    );
+
+    for (let i = 0; i < 10; i++) {
+
+        const particle = mesh(
+
+            new THREE.SphereGeometry(
+                radius * 1.15,
+                12,
+                12
+            ),
+
+            new THREE.MeshBasicMaterial({
+                color: color
+            }),
+
+            scene,
+
+            0, 0, 0
+
+        );
+
+        flowParticles.push({
+
+            mesh: particle,
+
+            curve: curve,
+
+            offset: i / 10
+
+        });
+
+    }
+
+}
+
+
+// Stream 1 - Evaporator to turbine
+
+pipe([
+
+    [2.2, 1.45, -4],
+
+    [4.2, 1.45, -4],
+
+    [4.2, 1.35, -1],
+
+    [4.2, 1.35, 0]
+
+], 0xf59e0b);
+
+
+// Stream 2 - Turbine to condenser
+
+pipe([
+
+    [6.2, 1.35, 0.9],
+
+    [6.2, 1.45, 3],
+
+    [4.2, 1.45, 4],
+
+    [2.2, 1.45, 4]
+
+], 0xa78bfa);
+
+
+// Stream 3 - Condenser to pump
+
+pipe([
+
+    [-2.2, 1.45, 4],
+
+    [-4.2, 1.45, 4],
+
+    [-4.2, 1, 1],
+
+    [-4.2, 1, 0]
+
+], 0x38bdf8);
+
+
+// Stream 4 - Pump to evaporator
+
+pipe([
+
+    [-5.2, 2.3, 0],
+
+    [-5.2, 2.3, -3],
+
+    [-4, 1.45, -4],
+
+    [-2.2, 1.45, -4]
+
+], 0x38bdf8);
+
+
+// Warm water inlet
+
+pipe([
+
+    [-1.15, 1.2, -8],
+
+    [-1.15, 3.0, -6],
+
+    [-1.15, 2.6, -4]
+
+], 0xef4444);
+
+
+// Warm water outlet
+
+pipe([
+
+    [1.15, 2.6, -4],
+
+    [1.15, 3.0, -6],
+
+    [1.15, 1.2, -8]
+
+], 0xef4444);
+
+
+// Cold water inlet
+
+pipe([
+
+    [-1.15, 1.2, 8],
+
+    [-1.15, 3.0, 6],
+
+    [-1.15, 2.6, 4]
+
+], 0x2563eb);
+
+
+// Cold water outlet
+
+pipe([
+
+    [1.15, 2.6, 4],
+
+    [1.15, 3.0, 6],
+
+    [1.15, 1.2, 8]
+
+], 0x2563eb);
+
+
+// ==========================================
+// 11. INDUSTRIAL PLATFORM
+// ==========================================
+
+box(
+
+    17, 0.35, 18,
+
+    material(0x263445, 0.2),
+
+    scene,
+
+    0, -0.2, 0
+
+);
+
+const grid = new THREE.GridHelper(
+    40, 40,
+    0x334155,
+    0x1e293b
+);
+
+grid.position.y = -0.4;
+
+scene.add(grid);
+
+
+// ==========================================
+// 12. VIRTUAL INDUSTRIAL INSTRUMENTATION
+// ==========================================
+
+function createInstrument(
+    stream,
+    position,
+    color
+) {
+
+    const tag = "10" + stream;
+
+    const canvas = document.createElement(
+        "canvas"
+    );
+
+    canvas.width = 640;
+
+    canvas.height = 280;
+
+    const ctx = canvas.getContext("2d");
+
+    // Background
+
+    ctx.fillStyle = "#0f172a";
+
+    ctx.fillRect(0, 0, 640, 280);
+
+    // Border
+
+    ctx.strokeStyle = color;
+
+    ctx.lineWidth = 6;
+
+    ctx.strokeRect(4, 4, 632, 272);
+
+    // Header
+
+    ctx.fillStyle = "#1e293b";
+
+    ctx.fillRect(8, 8, 624, 52);
+
+    ctx.font = "bold 27px Arial";
+
+    ctx.fillStyle = "#ffffff";
+
+    ctx.fillText(
+        "STREAM " + stream + " | NH3",
+        24, 44
+    );
+
+    // Data availability indicator
+
+    ctx.beginPath();
+
+    ctx.arc(
+        600, 34, 9,
+        0, Math.PI * 2
+    );
+
+    ctx.fillStyle = streams[stream]
+        ? "#22c55e"
+        : "#f59e0b";
+
+    ctx.fill();
+
+
+    // Temperature
+
+    ctx.font = "26px Arial";
+
+    ctx.fillStyle = "#cbd5e1";
+
+    ctx.fillText(
+        "TT-" + tag,
+        24, 105
+    );
+
+    ctx.font = "bold 30px Arial";
+
+    ctx.fillStyle = "#f59e0b";
+
+    ctx.fillText(
+
+        streamValue(
+            stream,
+            "Temperature (C)",
+            2
+        ) + " °C",
+
+        245, 105
+
+    );
+
+
+    // Pressure
+
+    ctx.font = "26px Arial";
+
+    ctx.fillStyle = "#cbd5e1";
+
+    ctx.fillText(
+        "PT-" + tag,
+        24, 153
+    );
+
+    ctx.font = "bold 30px Arial";
+
+    ctx.fillStyle = "#22d3ee";
+
+    ctx.fillText(
+
+        streamValue(
+            stream,
+            "Pressure (atm)",
+            3
+        ) + " atm",
+
+        245, 153
+
+    );
+
+
+    // Mass flow
+
+    ctx.font = "26px Arial";
+
+    ctx.fillStyle = "#cbd5e1";
+
+    ctx.fillText(
+        "FT-" + tag,
+        24, 201
+    );
+
+    ctx.font = "bold 30px Arial";
+
+    ctx.fillStyle = "#4ade80";
+
+    ctx.fillText(
+
+        streamValue(
+            stream,
+            "Mass flow (kg/s)",
+            2
+        ) + " kg/s",
+
+        245, 201
+
+    );
+
+
+    // Vapor fraction
+
+    ctx.font = "26px Arial";
+
+    ctx.fillStyle = "#cbd5e1";
+
+    ctx.fillText(
+        "Vapor fraction",
+        24, 249
+    );
+
+    ctx.font = "bold 28px Arial";
+
+    ctx.fillStyle = "#c4b5fd";
+
+    ctx.fillText(
+
+        streamValue(
+            stream,
+            "Vapor fraction",
+            4
+        ),
+
+        350, 249
+
+    );
+
+
+    // Instrument display
+
+    const texture = new THREE.CanvasTexture(
+        canvas
+    );
+
+    texture.colorSpace = THREE.SRGBColorSpace;
+
+    const sprite = new THREE.Sprite(
+
+        new THREE.SpriteMaterial({
+
+            map: texture,
+
+            depthTest: false,
+
+            transparent: true
+
+        })
+
+    );
+
+    sprite.scale.set(3.5, 1.53, 1);
+
+    sprite.position.set(
+
+        position[0],
+
+        position[1] + 1.65,
+
+        position[2]
+
+    );
+
+    sprite.renderOrder = 20;
+
+    instruments.add(sprite);
+
+
+    // Instrument connection
+
+    const geometry = new THREE.BufferGeometry()
+        .setFromPoints([
+
+            new THREE.Vector3(
+                position[0],
+                position[1],
+                position[2]
+            ),
+
+            new THREE.Vector3(
+                position[0],
+                position[1] + 0.9,
+                position[2]
+            )
+
+        ]);
+
+    const line = new THREE.Line(
+
+        geometry,
+
+        new THREE.LineBasicMaterial({
+            color: color
+        })
+
+    );
+
+    instruments.add(line);
+
+
+    // Sensor body
+
+    mesh(
+
+        new THREE.CylinderGeometry(
+            0.14, 0.14, 0.35, 24
+        ),
+
+        chrome,
+
+        instruments,
+
+        position[0],
+
+        position[1] + 0.18,
+
+        position[2]
+
+    );
+
+
+    // Transmitter head
+
+    box(
+
+        0.35, 0.30, 0.25,
+
+        motorBlue,
+
+        instruments,
+
+        position[0],
+
+        position[1] + 0.45,
+
+        position[2]
+
+    );
+
+}
+
+
+// Stream 1 instrumentation
+
+createInstrument(
+
+    "1",
+
+    [4.2, 1.6, -3],
+
+    "#f59e0b"
+
+);
+
+
+// Stream 2 instrumentation
+
+createInstrument(
+
+    "2",
+
+    [6.2, 1.6, 2.5],
+
+    "#a78bfa"
+
+);
+
+
+// Stream 3 instrumentation
+
+createInstrument(
+
+    "3",
+
+    [-4.2, 1.6, 3],
+
+    "#38bdf8"
+
+);
+
+
+// Stream 4 instrumentation
+
+createInstrument(
+
+    "4",
+
+    [-5.2, 2.45, -2],
+
+    "#22d3ee"
+
+);
+
+
+// ==========================================
+// 13. DYNAMIC EQUIPMENT INFORMATION
+// ==========================================
+
+const information = {
+
+    "X-1 TURBINE":
+
+        "<b>Expansion process</b><br><br>" +
+
+        "Inlet T: " +
+        streamValue("1", "Temperature (C)") +
+        " °C<br>" +
+
+        "Outlet T: " +
+        streamValue("2", "Temperature (C)") +
+        " °C<br>" +
+
+        "Inlet P: " +
+        streamValue("1", "Pressure (atm)") +
+        " atm<br>" +
+
+        "Outlet P: " +
+        streamValue("2", "Pressure (atm)") +
+        " atm<br>" +
+
+        "Power: " +
+        perfValue("Turbine power (kW)") +
+        " kW<br>" +
+
+        "Efficiency: " +
+        fmt(etaTurbine, 1) +
+        " %<br>" +
+
+        "Outlet vapor fraction: " +
+        streamValue("2", "Vapor fraction", 4),
+
+
+    "PUMP-1":
+
+        "<b>Liquid compression</b><br><br>" +
+
+        "Inlet P: " +
+        streamValue("3", "Pressure (atm)") +
+        " atm<br>" +
+
+        "Outlet P: " +
+        streamValue("4", "Pressure (atm)") +
+        " atm<br>" +
+
+        "Outlet T: " +
+        streamValue("4", "Temperature (C)") +
+        " °C<br>" +
+
+        "Power: " +
+        perfValue("Pump power (kW)") +
+        " kW<br>" +
+
+        "Efficiency: " +
+        fmt(etaPump, 1) +
+        " %",
+
+
+    "HX-2 EVAPORATOR":
+
+        "<b>Heating and vaporization</b><br><br>" +
+
+        "Inlet T: " +
+        streamValue("4", "Temperature (C)") +
+        " °C<br>" +
+
+        "Outlet T: " +
+        streamValue("1", "Temperature (C)") +
+        " °C<br>" +
+
+        "Pressure: " +
+        streamValue("1", "Pressure (atm)") +
+        " atm<br>" +
+
+        "Heat duty: " +
+        perfValue("Evaporator heat (kW)") +
+        " kW<br>" +
+
+        "Vapor fraction: " +
+        streamValue("1", "Vapor fraction", 4),
+
+
+    "HX-3 CONDENSER":
+
+        "<b>Heat rejection and condensation</b><br><br>" +
+
+        "Inlet T: " +
+        streamValue("2", "Temperature (C)") +
+        " °C<br>" +
+
+        "Outlet T: " +
+        streamValue("3", "Temperature (C)") +
+        " °C<br>" +
+
+        "Pressure: " +
+        streamValue("3", "Pressure (atm)") +
+        " atm<br>" +
+
+        "Heat duty: " +
+        perfValue("Condenser heat (kW)") +
+        " kW<br>" +
+
+        "Vapor fraction: " +
+        streamValue("3", "Vapor fraction", 4)
+
+};
+
+
+// ==========================================
+// 14. PROCESS OVERVIEW
+// ==========================================
+
+function showOverview() {
+
+    document.getElementById(
+        "equipment-name"
+    ).textContent = "Process Overview";
+
+    document.getElementById(
+        "equipment-data"
+    ).innerHTML =
+
+        "Net power: " +
+        perfValue("Net power (kW)") +
+        " kW<br>" +
+
+        "Efficiency: " +
+        perfValue("Thermal efficiency (%)") +
+        " %<br>" +
+
+        "Mass flow: " +
+        streamValue("1", "Mass flow (kg/s)") +
+        " kg/s<br>" +
+
+        "High pressure: " +
+        streamValue("1", "Pressure (atm)") +
+        " atm<br>" +
+
+        "Low pressure: " +
+        streamValue("3", "Pressure (atm)") +
+        " atm<br><br>" +
+
+        "Select an equipment to inspect its properties.";
+
+}
+
+showOverview();
+
+
+// ==========================================
+// 15. INTERACTIVE EQUIPMENT SELECTION
+// ==========================================
+
+const raycaster = new THREE.Raycaster();
+
+const pointer = new THREE.Vector2();
+
+let pointerStart = null;
+
+renderer.domElement.addEventListener(
+    "pointerdown",
+    event => {
+
+        pointerStart = {
+            x: event.clientX,
+            y: event.clientY
+        };
+
+    }
+);
+
+renderer.domElement.addEventListener(
+
+    "click",
+
+    event => {
+
+        if (
+            pointerStart &&
+            Math.hypot(
+                event.clientX - pointerStart.x,
+                event.clientY - pointerStart.y
+            ) > 5
+        ) {
+            return;
+        }
+
+        const rect =
+            renderer.domElement.getBoundingClientRect();
+
+        pointer.x =
+
+            ((event.clientX - rect.left) /
+            rect.width) * 2 - 1;
+
+        pointer.y =
+
+            -((event.clientY - rect.top) /
+            rect.height) * 2 + 1;
+
+        raycaster.setFromCamera(
+            pointer,
+            camera
+        );
+
+        const hits = raycaster.intersectObjects(
+            equipments,
+            true
+        ).filter(hit => hit.object.visible);
+
+        if (hits.length > 0) {
+
+            let obj = hits[0].object;
+
+            while (
+                obj &&
+                !obj.userData.name
+            ) {
+
+                obj = obj.parent;
+
+            }
+
+            if (obj) {
+
+                const name = obj.userData.name;
+
+                document.getElementById(
+                    "equipment-name"
+                ).textContent = name;
+
+                document.getElementById(
+                    "equipment-data"
+                ).innerHTML = information[name];
+
+            }
+
+        }
+
+    }
+
+);
+
+
+// ==========================================
+// 16. CAMERA AND DISPLAY CONTROLS
+// ==========================================
+
+document.getElementById(
+    "overview"
+).onclick = showOverview;
+
+
+document.getElementById(
+    "reset"
+).onclick = () => {
+
+    camera.position.set(18, 15, 20);
+
+    controls.target.set(0, 1, 0);
+
+    controls.update();
+
+};
+
+
+document.getElementById(
+    "rotation"
+).onclick = () => {
+
+    controls.autoRotate = !controls.autoRotate;
+
+    document.getElementById(
+        "rotation"
+    ).textContent = controls.autoRotate
+
+        ? "Stop Rotation"
+
+        : "Auto Rotation";
+
+};
+
+
+let running = true;
+
+document.getElementById(
+    "animation"
+).onclick = () => {
+
+    running = !running;
+
+    document.getElementById(
+        "animation"
+    ).textContent = running
+
+        ? "Pause Flow"
+
+        : "Resume Flow";
+
+};
+
+
+// Instrument visibility
+
+document.getElementById(
+    "instrumentation"
+).onclick = () => {
+
+    instruments.visible = !instruments.visible;
+
+    document.getElementById(
+        "instrumentation"
+    ).textContent = instruments.visible
+
+        ? "Hide Instruments"
+
+        : "Show Instruments";
+
+};
+
+
+// Equipment label visibility
+
+let labelsVisible = true;
+
+document.getElementById(
+    "labels"
+).onclick = () => {
+
+    labelsVisible = !labelsVisible;
+
+    equipmentLabels.forEach(sprite => {
+
+        sprite.visible = labelsVisible;
+
+    });
+
+    document.getElementById(
+        "labels"
+    ).textContent = labelsVisible
+
+        ? "Hide Equipment Labels"
+
+        : "Show Equipment Labels";
+
+};
+
+
+// ==========================================
+// 17. RENDER LOOP
+// ==========================================
+
+const clock = new THREE.Clock();
+
+let time = 0;
+
+function animate() {
+
+    requestAnimationFrame(animate);
+
+    const dt = Math.min(
+        clock.getDelta(),
+        0.05
+    );
+
+    if (running) {
+
+        time += dt * 0.15;
+
+        rotatingParts.forEach(part => {
+
+            part.rotation.x += dt * 4;
+
+        });
+
+    }
+
+    flowParticles.forEach(p => {
+
+        const t = (time + p.offset) % 1;
+
+        p.mesh.position.copy(
+            p.curve.getPointAt(t)
+        );
+
+    });
+
+    controls.update();
+
+    renderer.render(
+        scene,
+        camera
+    );
+
+}
+
+animate();
+
+
+// ==========================================
+// 18. RESPONSIVE VIEWER
+// ==========================================
+
+window.addEventListener(
+
+    "resize",
+
+    () => {
+
+        camera.aspect =
+
+            window.innerWidth /
+            window.innerHeight;
+
+        camera.updateProjectionMatrix();
+
+        renderer.setSize(
+
+            window.innerWidth,
+
+            window.innerHeight
+
+        );
+
+    }
+
+);
+
+</script>
+
+</body>
+
+</html>
